@@ -1,0 +1,18 @@
+=========================================
+            ORDEN DE COMPRA #2
+=========================================
+Usuario: Ana Gómez
+Correo: ana.gomez@email.com
+Direccion Envio: Calle 21 #35-50
+Metodo de Pago:  PayPal
+-----------------------------------------
+PRODUCTOS ADQUIRIDOS:
+- Monitor ($499)
+- TV LED ($749.99)
+- Monitor ($499)
+-----------------------------------------
+Subtotal  : $1747.99
+Impuestos : $332.118
+Envio     : $15000
+TOTAL     : $17080.1
+=========================================
