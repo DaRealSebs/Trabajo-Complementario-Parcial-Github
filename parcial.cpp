@@ -10,7 +10,7 @@
 using namespace std;
  
  
-// --- ESTRUCTURAS SEGÚN EL PARCIAL ---
+// --- ESTRUCTURAS SEGï¿½N EL PARCIAL ---
 struct Usuario {
     int idUsuario;
     string nombre;
@@ -48,6 +48,7 @@ struct OrdenDeCompra {
     Usuario usuario;
     vector<Producto> productos;
     double subtotal;
+    double descuento = 0;   // Monto descontado por bono (0 si no hay)
     double impuestos;
     double envio;
     double total;
@@ -59,6 +60,76 @@ struct EstadisticaProducto {
     int cantidadVendida;
     vector<int> ordenes;
 };
+
+// --- BONO DE DESCUENTO ---
+const double UMBRAL_BONO = 500.0;   // Si el total de la orden supera este valor, se regala bono
+const double PORCENTAJE_BONO = 0.50; // 50% de descuento
+
+struct Bono {
+    int idBono;
+    int idUsuario;
+    double porcentaje;   // 0.50 = 50%
+    bool usado;
+    int idOrdenOrigen;   // Orden que generÃ³ el bono
+};
+
+// --- FUNCIONES DE BONO ---
+
+void guardarBono(const Bono& b) {
+    ofstream f("Bonos.txt", ios::app);
+    if (f.is_open()) {
+        f << b.idBono << ";"
+          << b.idUsuario << ";"
+          << b.porcentaje << ";"
+          << (b.usado ? 1 : 0) << ";"
+          << b.idOrdenOrigen << "\n";
+        f.close();
+    }
+}
+
+// Reescribe todos los bonos (para marcar uno como usado)
+void reescribirBonos(const vector<Bono>& bonos) {
+    ofstream f("Bonos.txt", ios::trunc);
+    if (f.is_open()) {
+        for (const auto& b : bonos)
+            f << b.idBono << ";"
+              << b.idUsuario << ";"
+              << b.porcentaje << ";"
+              << (b.usado ? 1 : 0) << ";"
+              << b.idOrdenOrigen << "\n";
+        f.close();
+    }
+}
+
+void cargarBonos(vector<Bono>& bonos) {
+    bonos.clear();
+    ifstream f("Bonos.txt");
+    if (!f.is_open()) return;
+    string linea;
+    while (getline(f, linea)) {
+        if (linea.empty()) continue;
+        stringstream ss(linea);
+        Bono b;
+        string temp;
+        try {
+            getline(ss, temp, ';'); b.idBono         = stoi(temp);
+            getline(ss, temp, ';'); b.idUsuario       = stoi(temp);
+            getline(ss, temp, ';'); b.porcentaje      = stod(temp);
+            getline(ss, temp, ';'); b.usado           = (stoi(temp) == 1);
+            getline(ss, temp);     b.idOrdenOrigen    = stoi(temp);
+            bonos.push_back(b);
+        } catch (...) {}
+    }
+    f.close();
+}
+
+// Devuelve puntero al primer bono disponible del usuario, o nullptr si no tiene
+Bono* buscarBonoDisponible(vector<Bono>& bonos, int idUsuario) {
+    for (auto& b : bonos)
+        if (b.idUsuario == idUsuario && !b.usado)
+            return &b;
+    return nullptr;
+}
  
 // --- FUNCIONES DE UTILIDAD ---
 string aMayusculas(string s) {
@@ -275,7 +346,7 @@ void menuAdministrativo(const vector<OrdenDeCompra>& ordenes) {
 // PUNTO 1 - FUNCIONES DE CARRITO
 // ============================================================
  
-// Retorna cuántos carritos tiene un usuario
+// Retorna cuï¿½ntos carritos tiene un usuario
 int contarCarritosDeUsuario(const vector<CarritoDeCompras>& carritos, int idUsuario) {
     int contador = 0;
     for (const auto& c : carritos)
@@ -307,8 +378,8 @@ void listarCarritosDeUsuario(const vector<CarritoDeCompras>& carritos, int idUsu
     cout << "==================================\n";
 }
  
-// Crea un nuevo carrito vacío para el usuario (respetando límite de 2)
-// Devuelve el índice del carrito creado en el vector, o -1 si no se pudo crear
+// Crea un nuevo carrito vacï¿½o para el usuario (respetando lï¿½mite de 2)
+// Devuelve el ï¿½ndice del carrito creado en el vector, o -1 si no se pudo crear
 int crearCarrito(vector<CarritoDeCompras>& carritos, const Usuario& usuario) {
     if (contarCarritosDeUsuario(carritos, usuario.idUsuario) >= 2) {
         cout << ">> No puedes tener mas de 2 carritos activos.\n";
@@ -323,8 +394,8 @@ int crearCarrito(vector<CarritoDeCompras>& carritos, const Usuario& usuario) {
     return (int)carritos.size() - 1;
 }
  
-// Agrega un producto a un carrito específico del usuario
-// Muestra los carritos del usuario para que elija a cuál agregar
+// Agrega un producto a un carrito especï¿½fico del usuario
+// Muestra los carritos del usuario para que elija a cuï¿½l agregar
 void agregarProductoAlCarrito(
     vector<CarritoDeCompras>& carritos,
     vector<Producto>& productos,
@@ -372,10 +443,10 @@ void agregarProductoAlCarrito(
         return;
     }
  
-    // --- Elegir a qué carrito agregar ---
+    // --- Elegir a quï¿½ carrito agregar ---
     cout << "\n[ SELECCIONA EL CARRITO DESTINO ]\n";
     cout << "-----------------------------------\n";
-    vector<int> indicesCarritos; // índices en el vector principal
+    vector<int> indicesCarritos; // ï¿½ndices en el vector principal
     int opcion = 1;
     for (int i = 0; i < (int)carritos.size(); i++) {
         if (carritos[i].usuario.idUsuario == usuario.idUsuario) {
@@ -408,68 +479,91 @@ void agregarProductoAlCarrito(
 }
  
 // ============================================================
-// PAGAR CARRITO (Punto 2 - sin cambios)
+// PAGAR CARRITO (Punto 2 + Req. 4b/4c: bonos y descuentos)
 // ============================================================
 void pagarCarrito(
     vector<CarritoDeCompras>& carritos,
     vector<OrdenDeCompra>& ordenes,
+    vector<Bono>& bonos,
     const Usuario& usuarioLogueado)
 {
     vector<int> indicesCarritosUsuario;
     for (int j = 0; j < (int)carritos.size(); j++)
         if (carritos[j].usuario.idUsuario == usuarioLogueado.idUsuario)
             indicesCarritosUsuario.push_back(j);
- 
+
     if (indicesCarritosUsuario.empty()) {
         cout << ">> No tienes carritos activos para pagar.\n";
         return;
     }
- 
+
+    // --- Verificar si el usuario tiene un bono disponible ---
+    Bono* bonoActivo = buscarBonoDisponible(bonos, usuarioLogueado.idUsuario);
+
     cout << "\n--- PAGAR CARRITO ---\n";
+    if (bonoActivo) {
+        cout << ">> *** TIENES UN BONO ACTIVO: "
+             << (int)(bonoActivo->porcentaje * 100)
+             << "% de descuento sobre el subtotal! ***\n";
+    }
+
     for (int i = 0; i < (int)indicesCarritosUsuario.size(); i++) {
         const auto& c = carritos[indicesCarritosUsuario[i]];
         cout << i + 1 << ". Carrito #" << c.idCarrito
              << " (" << c.productos.size() << " producto(s)"
              << " | Subtotal: $" << c.subtotal << ")\n";
     }
- 
+
     int opcPago;
     cout << "Elige un carrito para pagar (0 para cancelar): ";
     cin >> opcPago;
- 
+
     if (opcPago == 0) return;
     if (opcPago < 1 || opcPago > (int)indicesCarritosUsuario.size()) {
         cout << ">> Opcion invalida.\n";
         return;
     }
- 
+
     int cIdx = indicesCarritosUsuario[opcPago - 1];
     CarritoDeCompras carritoPagado = carritos[cIdx];
- 
+
     if (carritoPagado.productos.empty()) {
         cout << ">> El carrito esta vacio. Agrega productos antes de pagar.\n";
         return;
     }
- 
-    // Crear OrdenDeCompra
+
+    // --- Crear OrdenDeCompra aplicando bono si existe ---
     int lastIdOrden = ordenes.empty() ? 0 : ordenes.back().idOrden;
     OrdenDeCompra nuevaOrden;
-    nuevaOrden.idOrden = lastIdOrden + 1;
-    nuevaOrden.usuario = carritoPagado.usuario;
+    nuevaOrden.idOrden   = lastIdOrden + 1;
+    nuevaOrden.usuario   = carritoPagado.usuario;
     nuevaOrden.productos = carritoPagado.productos;
-    nuevaOrden.subtotal = carritoPagado.subtotal;
-    nuevaOrden.impuestos = carritoPagado.subtotal * 0.19;
-    nuevaOrden.envio = 15000.0;
-    nuevaOrden.total = nuevaOrden.subtotal + nuevaOrden.impuestos + nuevaOrden.envio;
- 
+    nuevaOrden.subtotal  = carritoPagado.subtotal;
+    nuevaOrden.descuento = 0;
+
+    if (bonoActivo) {
+        nuevaOrden.descuento = nuevaOrden.subtotal * bonoActivo->porcentaje;
+        cout << "\n>> Bono aplicado: -$" << nuevaOrden.descuento
+             << " (" << (int)(bonoActivo->porcentaje * 100) << "%% sobre $"
+             << nuevaOrden.subtotal << ")\n";
+        bonoActivo->usado = true;
+        reescribirBonos(bonos);
+    }
+
+    double subtotalConDescuento = nuevaOrden.subtotal - nuevaOrden.descuento;
+    nuevaOrden.impuestos = subtotalConDescuento * 0.19;
+    nuevaOrden.envio     = 15000.0;
+    nuevaOrden.total     = subtotalConDescuento + nuevaOrden.impuestos + nuevaOrden.envio;
+
     ordenes.push_back(nuevaOrden);
- 
-    // Guardar en Ordenes.txt
+
+    // --- Guardar en Ordenes.txt (formato extendido con descuento) ---
     ofstream archivoGeneral("Ordenes.txt", ios::app);
     if (archivoGeneral.is_open()) {
         archivoGeneral << nuevaOrden.idOrden << ";"
                        << nuevaOrden.usuario.idUsuario << ";"
                        << nuevaOrden.subtotal << ";"
+                       << nuevaOrden.descuento << ";"
                        << nuevaOrden.impuestos << ";"
                        << nuevaOrden.envio << ";"
                        << nuevaOrden.total << ";";
@@ -480,8 +574,8 @@ void pagarCarrito(
         archivoGeneral << endl;
         archivoGeneral.close();
     }
- 
-    // Generar archivo de orden individual
+
+    // --- Generar archivo de orden individual ---
     string nombreArchivo = "OrdenDeCompra_" + to_string(nuevaOrden.idOrden) + ".txt";
     ofstream archivoSalida(nombreArchivo);
     if (archivoSalida.is_open()) {
@@ -498,6 +592,8 @@ void pagarCarrito(
             archivoSalida << "- " << p.nombre << " ($" << p.precio << ")\n";
         archivoSalida << "-----------------------------------------\n";
         archivoSalida << "Subtotal  : $" << nuevaOrden.subtotal << "\n";
+        if (nuevaOrden.descuento > 0)
+            archivoSalida << "Descuento (BONO 50%%): -$" << nuevaOrden.descuento << "\n";
         archivoSalida << "Impuestos : $" << nuevaOrden.impuestos << "\n";
         archivoSalida << "Envio     : $" << nuevaOrden.envio << "\n";
         archivoSalida << "TOTAL     : $" << nuevaOrden.total << "\n";
@@ -507,7 +603,24 @@ void pagarCarrito(
     } else {
         cout << "\n>> ERROR: No se pudo generar el archivo .txt de la orden.\n";
     }
- 
+
+    // --- Verificar si esta orden genera un bono para la proxima compra ---
+    if (nuevaOrden.total > UMBRAL_BONO) {
+        vector<Bono> bonosTemp;
+        cargarBonos(bonosTemp);
+        int nuevoIdBono = bonosTemp.empty() ? 1 : bonosTemp.back().idBono + 1;
+        Bono nuevoBono;
+        nuevoBono.idBono        = nuevoIdBono;
+        nuevoBono.idUsuario     = usuarioLogueado.idUsuario;
+        nuevoBono.porcentaje    = PORCENTAJE_BONO;
+        nuevoBono.usado         = false;
+        nuevoBono.idOrdenOrigen = nuevaOrden.idOrden;
+        guardarBono(nuevoBono);
+        bonos.push_back(nuevoBono);
+        cout << "\n>> *** FELICITACIONES! Tu orden supero $" << UMBRAL_BONO
+             << ". Se ha generado un BONO DEL 50%% para tu proxima compra! ***\n";
+    }
+
     // Eliminar el carrito pagado
     carritos.erase(carritos.begin() + cIdx);
 }
@@ -524,11 +637,13 @@ int main() {
     vector<Comentario> comentarios;
     vector<CarritoDeCompras> carritos;
     vector<OrdenDeCompra> ordenes;
+    vector<Bono> bonos;
  
     cargarUsuarios(usuarios);
     cargarProductos(productos);
     cargarComentarios(comentarios, productos, usuarios);
     cargarOrdenes(ordenes, usuarios, productos);
+    cargarBonos(bonos);
  
     if (usuarios.empty()) {
         cout << "\nEl vector de usuarios esta vacio. Arregla las rutas de los archivos .txt.\n";
@@ -593,11 +708,11 @@ int main() {
         }
         // ---- PUNTO 1 ----
         else if (op == 4) {
-            // Crear nuevo carrito (con validación de máximo 2)
+            // Crear nuevo carrito (con validaciï¿½n de mï¿½ximo 2)
             crearCarrito(carritos, usuarios[userIdx]);
         }
         else if (op == 5) {
-            // Agregar producto eligiendo a qué carrito
+            // Agregar producto eligiendo a quï¿½ carrito
             agregarProductoAlCarrito(carritos, productos, usuarios[userIdx]);
         }
         else if (op == 6) {
@@ -605,7 +720,7 @@ int main() {
             listarCarritosDeUsuario(carritos, usuarios[userIdx].idUsuario);
         }
         else if (op == 7) {
-            pagarCarrito(carritos, ordenes, usuarios[userIdx]);
+            pagarCarrito(carritos, ordenes, bonos, usuarios[userIdx]);
         }
         else if (op == 8) {
             menuAdministrativo(ordenes);
