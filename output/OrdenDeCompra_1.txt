@@ -1,0 +1,16 @@
+=========================================
+            ORDEN DE COMPRA #1
+=========================================
+Usuario: Juan Pérez
+Correo: juan.perez@email.com
+Direccion Envio: Carrera 45 #10-20
+Metodo de Pago:  Tarjeta de crédito
+-----------------------------------------
+PRODUCTOS ADQUIRIDOS:
+- Cafetera ($149.99)
+-----------------------------------------
+Subtotal  : $149.99
+Impuestos : $28.4981
+Envio     : $15000
+TOTAL     : $15178.5
+=========================================

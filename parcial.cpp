@@ -10,7 +10,7 @@
 using namespace std;
 
 
-// --- ESTRUCTURAS SEG�N EL PARCIAL ---
+// --- ESTRUCTURAS SEG�N EL PARCIAL ---
 struct Usuario {
     int idUsuario;
     string nombre;
@@ -41,6 +41,15 @@ struct CarritoDeCompras {
     Usuario usuario;
     vector<Producto> productos;
     double subtotal = 0;
+};
+struct OrdenDeCompra {
+    int idOrden;
+    Usuario usuario;
+    vector<Producto> productos;
+    double subtotal;
+    double impuestos;
+    double envio;
+    double total;
 };
 
 // --- FUNCIONES DE UTILIDAD ---
@@ -225,7 +234,7 @@ int main() {
     vector<Producto> productos;
     vector<Comentario> comentarios;
     vector<CarritoDeCompras> carritos;
-
+    vector<OrdenDeCompra> ordenes;
     cargarUsuarios(usuarios);
     cargarProductos(productos);
     cargarComentarios(comentarios, productos, usuarios);
@@ -261,6 +270,7 @@ int main() {
         cout << "3. Listar Usuarios (Admin)" << endl;
         cout << "4. Adicionar al Carrito" << endl;
         cout << "5. Ver mi Carrito" << endl;
+        cout << "6. Pagar Carrito (Generar Orden de Compra)" << endl;
         cout << "0. Salir" << endl;
         cout << "Opcion: "; cin >> op;
 
@@ -333,6 +343,81 @@ int main() {
                 }
             }
             if (!tieneCarrito) cout << "No tiene carritos creados aun." << endl;
+        }else if (op == 6) {
+            // PUNTO 2 - Generar orden de compra y archivo .txt
+            vector<int> indicesCarritosUsuario;
+            for (int j = 0; j < carritos.size(); j++) {
+                if (carritos[j].usuario.idUsuario == usuarios[userIdx].idUsuario) {
+                    indicesCarritosUsuario.push_back(j);
+                }
+            }
+
+            if (indicesCarritosUsuario.empty()) {
+                cout << ">> No tienes carritos activos para pagar." << endl;
+            } else {
+                cout << "\n--- PAGAR CARRITO ---" << endl;
+                for (int i = 0; i < indicesCarritosUsuario.size(); i++) {
+                    cout << i + 1 << ". Pagar Carrito #" << carritos[indicesCarritosUsuario[i]].idCarrito 
+                         << " (Subtotal: $" << carritos[indicesCarritosUsuario[i]].subtotal << ")" << endl;
+                }
+                
+                int opcPago;
+                cout << "Elige un carrito para pagar (0 para cancelar): "; cin >> opcPago;
+
+                if (opcPago > 0 && opcPago <= indicesCarritosUsuario.size()) {
+                    int cIdx = indicesCarritosUsuario[opcPago - 1]; // Índice real en el vector carritos
+                    CarritoDeCompras carritoPagado = carritos[cIdx];
+
+                    // 1. Crear el objeto OrdenDeCompra
+                    int lastIdOrden = (ordenes.empty()) ? 0 : ordenes.back().idOrden;
+                    OrdenDeCompra nuevaOrden;
+                    nuevaOrden.idOrden = lastIdOrden + 1;
+                    nuevaOrden.usuario = carritoPagado.usuario;
+                    nuevaOrden.productos = carritoPagado.productos;
+                    nuevaOrden.subtotal = carritoPagado.subtotal;
+                    nuevaOrden.impuestos = carritoPagado.subtotal * 0.19; // Suponemos 19% de IVA
+                    nuevaOrden.envio = 15000.0; // Costo de envío fijo de ejemplo
+                    nuevaOrden.total = nuevaOrden.subtotal + nuevaOrden.impuestos + nuevaOrden.envio;
+
+                    ordenes.push_back(nuevaOrden);
+
+                    // 2. Generar el archivo .txt
+                    string nombreArchivo = "OrdenDeCompra_" + to_string(nuevaOrden.idOrden) + ".txt";
+                    ofstream archivoSalida(nombreArchivo);
+
+                    if (archivoSalida.is_open()) {
+                        archivoSalida << "=========================================\n";
+                        archivoSalida << "            ORDEN DE COMPRA #" << nuevaOrden.idOrden << "\n";
+                        archivoSalida << "=========================================\n";
+                        archivoSalida << "Usuario: " << nuevaOrden.usuario.nombre << "\n";
+                        archivoSalida << "Correo: " << nuevaOrden.usuario.correoElectronico << "\n";
+                        archivoSalida << "Direccion Envio: " << nuevaOrden.usuario.direccion << "\n";
+                        archivoSalida << "Metodo de Pago: " << nuevaOrden.usuario.metodoDePago << "\n";
+                        archivoSalida << "-----------------------------------------\n";
+                        archivoSalida << "PRODUCTOS ADQUIRIDOS:\n";
+                        for (const auto& p : nuevaOrden.productos) {
+                            archivoSalida << "- " << p.nombre << " ($" << p.precio << ")\n";
+                        }
+                        archivoSalida << "-----------------------------------------\n";
+                        archivoSalida << "Subtotal  : $" << nuevaOrden.subtotal << "\n";
+                        archivoSalida << "Impuestos : $" << nuevaOrden.impuestos << "\n";
+                        archivoSalida << "Envio     : $" << nuevaOrden.envio << "\n";
+                        archivoSalida << "TOTAL     : $" << nuevaOrden.total << "\n";
+                        archivoSalida << "=========================================\n";
+                        
+                        archivoSalida.close();
+                        cout << "\n>> PAGO EXITOSO. Se ha generado el archivo '" << nombreArchivo << "' correctamente." << endl;
+                    } else {
+                        cout << "\n>> ERROR: No se pudo generar el archivo .txt de la orden." << endl;
+                    }
+
+                    // 3. Eliminar el carrito de compras (ya que fue pagado)
+                    carritos.erase(carritos.begin() + cIdx);
+
+                } else if (opcPago != 0) {
+                    cout << "Opcion invalida." << endl;
+                }
+            }
         }
     } while (op != 0);
 
